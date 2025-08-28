@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سیستم لجستیک هوشمند</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
+        * {
+            font-family: 'Vazirmatn', sans-serif;
+        }
+        .map-container {
+            position: relative;
+            overflow: hidden;
+            border-radius: 0 0 1rem 1rem;
+        }
+        .leaflet-container {
+            height: 100%;
+            width: 100%;
+            border-radius: 0 0 1rem 1rem;
+        }
+        .location-selector {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 0.75rem;
+            padding: 1rem;
+            min-width: 250px;
+        }
+        .custom-marker {
+            background: transparent;
+            border: none;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            cursor: pointer;
+        }
+        .marker-greenhouse {
+            filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.6));
+        }
+        .marker-sorting {
+            filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.6));
+        }
+        .marker-driver {
+            filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.6));
+            animation: driverPulse 2s ease-in-out infinite;
+        }
+        .active-tab {
+            position: relative;
+        }
+        .active-tab::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #3b82f6, #10b981);
+            border-radius: 2px;
+        }
+        @keyframes driverPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        .vehicle {
+            position: absolute;
+            transition: all 2s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 20;
+            cursor: pointer;
+        }
+        .vehicle:hover {
+            transform: scale(1.3);
+            z-index: 30;
+        }
+        .location-marker {
+            position: absolute;
+            transition: all 0.3s ease;
+            z-index: 15;
+        }
+        .location-marker:hover {
+            transform: scale(1.2);
+            z-index: 25;
+        }
+        .pulse-animation {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: .8; transform: scale(1.1); }
+        }
+        .road {
+            stroke: #374151;
+            stroke-width: 3;
+            stroke-dasharray: 10,5;
+            animation: roadAnimation 3s linear infinite;
+        }
+        @keyframes roadAnimation {
+            0% { stroke-dashoffset: 0; }
+            100% { stroke-dashoffset: 15; }
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .status-indicator {
+            animation: statusPulse 2s ease-in-out infinite;
+        }
+        @keyframes statusPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+        }
+        .notification-slide {
+            animation: slideInRight 0.5s ease-out;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .fade-in {
+            animation: fadeIn 0.6s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .loading-dots {
+            animation: loadingDots 1.4s ease-in-out infinite both;
+        }
+        @keyframes loadingDots {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+        .loading-dots:nth-child(1) { animation-delay: -0.32s; }
+        .loading-dots:nth-child(2) { animation-delay: -0.16s; }
+    </style>
+</head>
+<body class="bg-white min-h-screen">
+    <!-- Role Selection Screen -->
+    <div id="roleSelectionScreen" class="min-h-screen flex items-center justify-center p-6">
+        <div class="max-w-6xl w-full">
+            <div class="text-center mb-16">
+                <div class="inline-flex items-center justify-center w-24 h-24 bg-gradient-to-br from-purple-500 via-purple-600 to-indigo-600 rounded-3xl mb-8 shadow-2xl">
+                    <i class="fas fa-shipping-fast text-white text-4xl"></i>
+                </div>
+                <h1 class="text-5xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent mb-4">سیستم لجستیک هوشمند</h1>
+                <p class="text-xl text-gray-600">مدیریت ریل‌تایم حمل و نقل کشاورزی</p>
+                <div class="w-32 h-1 bg-gradient-to-r from-purple-500 to-indigo-600 mx-auto mt-6 rounded-full"></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
+                <div class="bg-white border-2 border-gray-200 hover:border-green-300 rounded-2xl p-8 cursor-pointer group shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-2" onclick="selectRole('greenhouse')">
+                    <div class="text-center">
+                        <div class="w-20 h-20 bg-green-500 rounded-xl mx-auto mb-6 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
+                            <i class="fas fa-seedling text-white text-2xl"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-4">گلخانه‌دار</h3>
+                        <p class="text-gray-600 mb-6 leading-relaxed">
+                            مدیریت درخواست‌های حمل محصولات کشاورزی و سبدهای خالی
+                        </p>
+                        <div class="flex justify-center items-center space-x-6 space-x-reverse text-sm text-gray-500">
+                            <div class="flex items-center"><i class="fas fa-check text-green-500 ml-1"></i>درخواست سبد خالی</div>
+                            <div class="flex items-center"><i class="fas fa-check text-green-500 ml-1"></i>ارسال محصولات</div>
+                            <div class="flex items-center"><i class="fas fa-check text-green-500 ml-1"></i>ردیابی سفارشات</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white border-2 border-gray-200 hover:border-blue-300 rounded-2xl p-8 cursor-pointer group shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-2" onclick="selectRole('sorting')">
+                    <div class="text-center">
+                        <div class="w-20 h-20 bg-blue-500 rounded-xl mx-auto mb-6 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
+                            <i class="fas fa-warehouse text-white text-2xl"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-4">مرکز سورتینگ</h3>
+                        <p class="text-gray-600 mb-6 leading-relaxed">
+                            مدیریت درخواست‌ها و اعزام رانندگان به مقاصد مختلف
+                        </p>
+                        <div class="flex justify-center items-center space-x-6 space-x-reverse text-sm text-gray-500">
+                            <div class="flex items-center"><i class="fas fa-check text-blue-500 ml-1"></i>مدیریت درخواست‌ها</div>
+                            <div class="flex items-center"><i class="fas fa-check text-blue-500 ml-1"></i>اعزام رانندگان</div>
+                            <div class="flex items-center"><i class="fas fa-check text-blue-500 ml-1"></i>کنترل عملیات</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white border-2 border-gray-200 hover:border-orange-300 rounded-2xl p-8 cursor-pointer group shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-2" onclick="selectRole('driver')">
+                    <div class="text-center">
+                        <div class="w-20 h-20 bg-orange-500 rounded-xl mx-auto mb-6 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
+                            <i class="fas fa-truck text-white text-2xl"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-4">راننده</h3>
+                        <p class="text-gray-600 mb-6 leading-relaxed">
+                            دریافت ماموریت‌ها و انجام حمل و نقل محصولات
+                        </p>
+                        <div class="flex justify-center items-center space-x-6 space-x-reverse text-sm text-gray-500">
+                            <div class="flex items-center"><i class="fas fa-check text-orange-500 ml-1"></i>دریافت ماموریت</div>
+                            <div class="flex items-center"><i class="fas fa-check text-orange-500 ml-1"></i>ردیابی مسیر</div>
+                            <div class="flex items-center"><i class="fas fa-check text-orange-500 ml-1"></i>گزارش وضعیت</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="glass-panel rounded-2xl p-6">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+                    <div><div class="text-3xl font-bold text-green-400" id="onlineUsers">0</div><div class="text-slate-400 text-sm">کاربران آنلاین</div></div>
+                    <div><div class="text-3xl font-bold text-blue-400" id="activeRequests">0</div><div class="text-slate-400 text-sm">درخواست فعال</div></div>
+                    <div><div class="text-3xl font-bold text-amber-400" id="availableDrivers">0</div><div class="text-slate-400 text-sm">راننده آماده</div></div>
+                    <div><div class="text-3xl font-bold text-purple-400" id="completedToday">0</div><div class="text-slate-400 text-sm">تکمیل امروز</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Auth Screen -->
+    <div id="authScreen" class="hidden min-h-screen flex items-center justify-center p-6 bg-gray-100">
+        <div class="max-w-md w-full glass-panel rounded-2xl p-8 shadow-lg">
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-purple-500 via-purple-600 to-indigo-600 rounded-xl mb-6">
+                    <i class="fas fa-user text-white text-2xl"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-white mb-2" id="authTitle">ورود به سیستم</h2>
+                <p class="text-slate-300">لطفاً اطلاعات خود را وارد کنید</p>
+            </div>
+            <div class="flex justify-center mb-6">
+                <button id="loginTab" class="px-4 py-2 text-white font-medium active-tab">ورود</button>
+                <button id="signupTab" class="px-4 py-2 text-white font-medium">ثبت‌نام</button>
+            </div>
+            <div id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-white text-sm font-medium mb-2">انتخاب حساب</label>
+                    <select id="loginUserSelect" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none">
+                        <option value="" class="text-gray-800">انتخاب کنید...</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-white text-sm font-medium mb-2">رمز عبور</label>
+                    <input type="password" id="loginPasswordInput" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none" placeholder="رمز عبور را وارد کنید">
+                </div>
+                <button id="loginBtn" class="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-3 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg">
+                    <i class="fas fa-sign-in-alt ml-2"></i>ورود
+                </button>
+            </div>
+            <div id="signupForm" class="space-y-4 hidden">
+                <div>
+                    <label class="block text-white text-sm font-medium mb-2">نام</label>
+                    <input type="text" id="signupNameInput" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none" placeholder="نام خود را وارد کنید">
+                </div>
+                <div>
+                    <label class="block text-white text-sm font-medium mb-2">نقش</label>
+                    <select id="signupRoleSelect" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none">
+                        <option value="" class="text-gray-800">انتخاب کنید...</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-white text-sm font-medium mb-2">رمز عبور</label>
+                    <input type="password" id="signupPasswordInput" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none" placeholder="رمز عبور را وارد کنید (حداقل 6 کاراکتر)">
+                </div>
+                <button id="signupBtn" class="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white py-3 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg">
+                    <i class="fas fa-user-plus ml-2"></i>ثبت‌نام
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- Main Dashboard -->
+    <div id="mainDashboard" class="hidden min-h-screen">
+        <header class="glass-panel border-b border-slate-700 sticky top-0 z-50">
+            <div class="container mx-auto px-6 py-4">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center space-x-6 space-x-reverse">
+                        <button onclick="goBack()" class="text-slate-400 hover:text-white transition-colors">
+                            <i class="fas fa-sign-out-alt text-xl"></i> خروج
+                        </button>
+                        <div class="flex items-center space-x-4 space-x-reverse">
+                            <div id="roleIcon" class="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg"></div>
+                            <div>
+                                <h1 class="text-2xl font-bold text-white" id="roleTitle">سیستم لجستیک</h1>
+                                <p class="text-slate-300 text-sm" id="roleDescription">پنل کاربری</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-6 space-x-reverse">
+                        <div class="flex items-center space-x-3 space-x-reverse glass-panel rounded-xl px-4 py-2">
+                            <div class="w-3 h-3 bg-green-400 rounded-full status-indicator"></div>
+                            <span class="text-white font-medium">آنلاین</span>
+                        </div>
+                        <div class="text-white text-right">
+                            <div class="text-sm text-slate-400">زمان سرور</div>
+                            <div id="serverTime" class="font-mono font-bold"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+        <div class="container mx-auto px-6 py-8">
+            <div class="grid grid-cols-1 xl:grid-cols-4 gap-8">
+                <div class="xl:col-span-1 space-y-6">
+                    <div class="glass-panel rounded-2xl p-6">
+                        <h3 class="text-xl font-bold text-white mb-6 flex items-center">
+                            <i class="fas fa-chart-line text-blue-400 ml-3"></i>آمار لحظه‌ای
+                        </h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="bg-gradient-to-br from-green-500/20 to-green-600/20 p-4 rounded-xl border border-green-500/30">
+                                <div class="text-2xl font-bold text-green-400" id="totalCompleted">0</div>
+                                <div class="text-green-200 text-xs">تکمیل شده</div>
+                            </div>
+                            <div class="bg-gradient-to-br from-blue-500/20 to-blue-600/20 p-4 rounded-xl border border-blue-500/30">
+                                <div class="text-2xl font-bold text-blue-400" id="totalActive">0</div>
+                                <div class="text-blue-200 text-xs">در حال انجام</div>
+                            </div>
+                            <div class="bg-gradient-to-br from-amber-500/20 to-amber-600/20 p-4 rounded-xl border border-amber-500/30">
+                                <div class="text-2xl font-bold text-amber-400" id="totalPending">0</div>
+                                <div class="text-amber-200 text-xs">در انتظار</div>
+                            </div>
+                            <div class="bg-gradient-to-br from-purple-500/20 to-purple-600/20 p-4 rounded-xl border border-purple-500/30">
+                                <div class="text-2xl font-bold text-purple-400" id="totalDrivers">0</div>
+                                <div class="text-purple-200 text-xs">رانندگان</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-6">
+                        <h3 class="text-xl font-bold text-white mb-6 flex items-center">
+                            <i class="fas fa-cogs text-purple-400 ml-3"></i>پنل کنترل
+                        </h3>
+                        <div id="roleControlPanel"></div>
+                    </div>
+                </div>
+                <div class="xl:col-span-3 space-y-6">
+                    <div class="glass-panel rounded-2xl overflow-hidden">
+                        <div class="bg-gradient-to-r from-slate-700 to-slate-600 p-6">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-2xl font-bold text-white flex items-center">
+                                    <i class="fas fa-map-marked-alt ml-3"></i>نقشه ردیابی و مدیریت
+                                </h2>
+                                <div class="flex items-center space-x-4 space-x-reverse">
+                                    <div class="flex items-center space-x-2 space-x-reverse">
+                                        <div class="w-3 h-3 bg-green-400 rounded-full pulse-animation"></div>
+                                        <span class="text-white text-sm">به‌روزرسانی زنده</span>
+                                    </div>
+                                    <button id="refreshCurrentMap" class="bg-white/20 hover:bg-white/30 text-white p-2 rounded-lg transition-colors">
+                                        <i class="fas fa-sync-alt"></i>
+                                    </button>
+                                    <button id="selectLocationBtn" class="bg-blue-500/30 hover:bg-blue-500/50 text-white p-2 rounded-lg transition-colors">
+                                        <i class="fas fa-map-pin"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-4 space-x-reverse">
+                                <span class="text-white font-medium">نمای نقشه:</span>
+                                <div class="flex space-x-2 space-x-reverse">
+                                    <button id="normalMapBtn" class="bg-blue-500/30 hover:bg-blue-500/50 text-white px-4 py-2 rounded-lg transition-all duration-300 border border-blue-400/50">
+                                        <i class="fas fa-map ml-1"></i>نقشه معمولی
+                                    </button>
+                                    <button id="satelliteMapBtn" class="bg-green-500/30 hover:bg-green-500/50 text-white px-4 py-2 rounded-lg transition-all duration-300 border border-green-400/50">
+                                        <i class="fas fa-satellite ml-1"></i>نمای ماهواره‌ای
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="mainMapContainer" class="map-container h-96 relative">
+                            <div id="locationSelector" class="location-selector hidden">
+                                <h4 class="text-white font-medium mb-3 flex items-center">
+                                    <i class="fas fa-map-marker-alt text-blue-400 ml-2"></i>انتخاب مکان
+                                </h4>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="block text-white text-sm mb-1">نوع مکان</label>
+                                        <select id="locationTypeSelect" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none">
+                                            <option value="greenhouse">🌱 گلخانه</option>
+                                            <option value="sorting">🏭 مرکز سورتینگ</option>
+                                            <option value="driver">🚚 راننده</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-white text-sm mb-1">نام مکان</label>
+                                        <select id="locationNameSelect" class="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:border-blue-400 focus:outline-none">
+                                            <option value="" class="text-gray-800">انتخاب کنید...</option>
+                                        </select>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <button id="confirmLocationBtn" class="bg-green-500 hover:bg-green-600 text-white py-2 px-3 rounded-lg text-sm transition-colors">
+                                            <i class="fas fa-check ml-1"></i>تایید
+                                        </button>
+                                        <button id="cancelLocationBtn" class="bg-red-500 hover:bg-red-600 text-white py-2 px-3 rounded-lg text-sm transition-colors">
+                                            <i class="fas fa-times ml-1"></i>لغو
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-6">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-xl font-bold text-white flex items-center">
+                                <i class="fas fa-stream text-green-400 ml-3"></i>فید فعالیت‌های زنده
+                            </h3>
+                            <div class="flex items-center space-x-3 space-x-reverse">
+                                <button id="clearActivity" class="text-red-400 hover:text-red-300 transition-colors">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                <button id="exportActivity" class="text-blue-400 hover:text-blue-300 transition-colors">
+                                    <i class="fas fa-download"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="activityFeed" class="space-y-3 max-h-64 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="notificationContainer" class="fixed top-6 left-6 z-50 space-y-3 max-w-md"></div>
+    <div id="loadingOverlay" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+        <div class="glass-panel rounded-2xl p-8 text-center">
+            <div class="flex justify-center space-x-1 mb-4">
+                <div class="w-3 h-3 bg-blue-400 rounded-full loading-dots"></div>
+                <div class="w-3 h-3 bg-blue-400 rounded-full loading-dots"></div>
+                <div class="w-3 h-3 bg-blue-400 rounded-full loading-dots"></div>
+            </div>
+            <div class="text-white font-medium">در حال پردازش...</div>
+        </div>
+    </div>
+    <script>
+        class LogisticsDataManager {
+            constructor() {
+                this.data = {
+                    users: new Map(),
+                    requests: new Map(),
+                    missions: new Map(),
+                    drivers: new Map(),
+                    sortingCenters: new Map(),
+                    greenhouses: new Map(),
+                    activities: []
+                };
+                this.subscribers = new Map();
+                this.currentUser = null;
+                this.currentRole = null;
+                this.loadStateFromLocalStorage();
+                this.startRealTimeUpdates();
+            }
+
+            loadStateFromLocalStorage() {
+                const storedUsers = localStorage.getItem('users');
+                this.data.users.clear();
+                this.data.greenhouses.clear();
+                this.data.sortingCenters.clear();
+                this.data.drivers.clear();
+
+                if (storedUsers) {
+                    const users = JSON.parse(storedUsers);
+                    users.forEach(user => {
+                        this.data.users.set(user.id, user);
+                        if (user.role === 'greenhouse') {
+                            this.data.greenhouses.set(user.id, { id: user.id, name: user.name, location: user.location || { lat: 35.6892, lng: 51.3890 }, type: user.type || 'سبزیجات', capacity: user.capacity || 50, owner: user.name, password: user.password });
+                        } else if (user.role === 'sorting') {
+                            this.data.sortingCenters.set(user.id, { id: user.id, name: user.name, location: user.location || { lat: 35.6892, lng: 51.3890 }, capacity: user.capacity || 100, currentLoad: user.currentLoad || 0, address: user.address || `مکان جدید - ${user.name}`, password: user.password });
+                        } else if (user.role === 'driver') {
+                            this.data.drivers.set(user.id, { id: user.id, name: user.name, phone: user.phone || '09120000000', vehicleType: user.vehicleType || 'empty', vehicleModel: user.vehicleModel || 'وانت', plateNumber: user.plateNumber || '00ا000-00', status: user.status || 'available', location: user.location || { lat: 35.6892, lng: 51.3890 }, rating: user.rating || 4.0, password: user.password });
+                        }
+                    });
+                }
+
+                const storedState = localStorage.getItem('logisticsState');
+                if (storedState) {
+                    const state = JSON.parse(storedState);
+
+                    const revivedRequests = (state.requests || []).map(([id, request]) => {
+                        request.timestamp = new Date(request.timestamp);
+                        return [id, request];
+                    });
+                    this.data.requests = new Map(revivedRequests);
+
+                    const revivedMissions = (state.missions || []).map(([id, mission]) => {
+                        mission.timestamp = new Date(mission.timestamp);
+                        return [id, mission];
+                    });
+                    this.data.missions = new Map(revivedMissions);
+
+                    const revivedActivities = (state.activities || []).map(activity => {
+                        activity.timestamp = new Date(activity.timestamp);
+                        return activity;
+                    });
+                    this.data.activities = revivedActivities;
+                } else {
+                    this.data.requests = new Map();
+                    this.data.missions = new Map();
+                    this.data.activities = [];
+                }
+            }
+
+            saveUsersToLocalStorage() {
+                const users = Array.from(this.data.users.values());
+                localStorage.setItem('users', JSON.stringify(users));
+            }
+
+            saveStateToLocalStorage() {
+                const state = {
+                    requests: Array.from(this.data.requests.entries()),
+                    missions: Array.from(this.data.missions.entries()),
+                    activities: this.data.activities.slice(0, 50)
+                };
+                localStorage.setItem('logisticsState', JSON.stringify(state));
+                this.saveUsersToLocalStorage();
+            }
+
+            startRealTimeUpdates() {
+                setInterval(() => {
+                    this.data.drivers.forEach(driver => {
+                        if (driver.status === 'busy') {
+                            const moveDistance = 0.002;
+                            const direction = Math.random() > 0.5 ? 1 : -1;
+                            if (Math.random() > 0.5) {
+                                driver.location.lat += direction * moveDistance;
+                            } else {
+                                driver.location.lng += direction * moveDistance;
+                            }
+                            driver.location.lat = Math.max(35.6, Math.min(35.8, driver.location.lat));
+                            driver.location.lng = Math.max(51.2, Math.min(51.6, driver.location.lng));
+                        }
+                    });
+                    this.notifySubscribers('driversUpdated', Array.from(this.data.drivers.values()));
+                }, 3000);
+                setInterval(() => {
+                    this.updateServerTime();
+                }, 1000);
+                setInterval(() => {
+                    this.simulateRealisticEvents();
+                }, 15000);
+            }
+
+            simulateRealisticEvents() {
+                const events = [
+                    () => {
+                        const driver = this.getRandomAvailableDriver();
+                        if (driver) {
+                            this.addActivity(`راننده ${driver.name} (${driver.plateNumber}) آنلاین شد`, 'driver');
+                        }
+                    },
+                    () => {
+                        const sortingCenter = Array.from(this.data.sortingCenters.values())[Math.floor(Math.random() * this.data.sortingCenters.size)];
+                        if (sortingCenter) {
+                            const oldLoad = sortingCenter.currentLoad;
+                            sortingCenter.currentLoad = Math.max(0, Math.min(sortingCenter.capacity, sortingCenter.currentLoad + (Math.random() - 0.5) * 15));
+                            if (Math.abs(sortingCenter.currentLoad - oldLoad) > 5) {
+                                this.addActivity(`بار ${sortingCenter.name} به ${Math.round(sortingCenter.currentLoad)} واحد رسید`, 'sorting');
+                            }
+                        }
+                    },
+                    () => {
+                        const greenhouse = Array.from(this.data.greenhouses.values())[Math.floor(Math.random() * this.data.greenhouses.size)];
+                        if (greenhouse) {
+                            this.addActivity(`گلخانه ${greenhouse.name} آماده برداشت ${greenhouse.type} است`, 'greenhouse');
+                        }
+                    }
+                ];
+                const randomEvent = events[Math.floor(Math.random() * events.length)];
+                randomEvent();
+            }
+
+            createRequest(requestData) {
+                if (!requestData.quantity || requestData.quantity < 1) {
+                    this.notifySubscribers('error', 'تعداد سبد باید حداقل 1 باشد');
+                    return null;
+                }
+                const request = {
+                    id: this.generateId(),
+                    ...requestData,
+                    timestamp: new Date(),
+                    status: 'pending',
+                    priority: requestData.type === 'full' ? 'high' : 'normal'
+                };
+                this.data.requests.set(request.id, request);
+                this.addActivity(`درخواست جدید ${request.type === 'empty' ? 'سبد خالی' : 'سبد پر'} از ${request.greenhouseName} با ${request.quantity} سبد`, 'request');
+                this.saveStateToLocalStorage();
+                this.notifySubscribers('requestCreated', request);
+                return request;
+            }
+
+            assignMission(requestId, driverId) {
+                const request = this.data.requests.get(requestId);
+                const driver = this.data.drivers.get(driverId);
+                if (!request || !driver) return null;
+                const mission = {
+                    id: this.generateId(),
+                    requestId: requestId,
+                    driverId: driverId,
+                    driverName: driver.name,
+                    driverPlate: driver.plateNumber,
+                    vehicleModel: driver.vehicleModel,
+                    type: request.type,
+                    from: request.greenhouseName,
+                    to: request.sortingName,
+                    quantity: request.quantity,
+                    status: 'assigned',
+                    timestamp: new Date(),
+                    estimatedTime: this.calculateEstimatedTime(request.greenhouseId, request.sortingId)
+                };
+                this.data.missions.set(mission.id, mission);
+                request.status = 'assigned';
+                request.assignedDriver = driverId;
+                this.addActivity(`ماموریت به راننده ${driver.name} (${driver.plateNumber}) اختصاص یافت`, 'mission');
+                this.saveStateToLocalStorage();
+                this.notifySubscribers('missionAssigned', { mission, driverId });
+                return mission;
+            }
+
+            calculateEstimatedTime(greenhouseId, sortingId) {
+                const greenhouse = this.data.greenhouses.get(greenhouseId);
+                const sorting = this.data.sortingCenters.get(sortingId);
+                if (!greenhouse || !sorting) return 30;
+                const dx = greenhouse.location.lat - sorting.location.lat;
+                const dy = greenhouse.location.lng - sorting.location.lng;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                return Math.floor(distance * 0.5) + 15;
+            }
+
+            acceptMission(missionId, driverId) {
+                const mission = this.data.missions.get(missionId);
+                const driver = this.data.drivers.get(driverId);
+                if (!mission || !driver || mission.driverId !== driverId) return false;
+                mission.status = 'accepted';
+                driver.status = 'busy';
+                driver.currentMission = missionId;
+                this.addActivity(`ماموریت توسط راننده ${driver.name} پذیرفته شد`, 'mission');
+                this.saveStateToLocalStorage();
+                this.notifySubscribers('missionAccepted', { mission, driverId });
+                this.startRealisticMissionSimulation(mission);
+                return true;
+            }
+
+            startRealisticMissionSimulation(mission) {
+                const driver = this.data.drivers.get(mission.driverId);
+                const request = this.data.requests.get(mission.requestId);
+                setTimeout(() => {
+                    mission.status = 'en_route';
+                    this.addActivity(`راننده ${driver.name} در مسیر ${mission.from} است`, 'mission');
+                    this.saveStateToLocalStorage();
+                    this.notifySubscribers('missionProgress', { mission, driverId: driver.id });
+                }, 3000);
+                setTimeout(() => {
+                    mission.status = 'loading';
+                    this.addActivity(`راننده ${driver.name} در حال ${mission.type === 'empty' ? 'تحویل سبد خالی' : 'بارگیری محصولات'} است`, 'mission');
+                    this.saveStateToLocalStorage();
+                    this.notifySubscribers('missionProgress', { mission, driverId: driver.id });
+                }, mission.estimatedTime * 500);
+                setTimeout(() => {
+                    mission.status = 'returning';
+                    this.addActivity(`راننده ${driver.name} در مسیر بازگشت به ${mission.to} است`, 'mission');
+                    this.saveStateToLocalStorage();
+                    this.notifySubscribers('missionProgress', { mission, driverId: driver.id });
+                }, mission.estimatedTime * 700);
+                setTimeout(() => {
+                    mission.status = 'completed';
+                    driver.status = 'available';
+                    driver.currentMission = null;
+                    request.status = 'completed';
+                    this.addActivity(`ماموریت راننده ${driver.name} با موفقیت تکمیل شد`, 'mission');
+                    this.saveStateToLocalStorage();
+                    this.notifySubscribers('missionCompleted', { mission, driverId: driver.id });
+                }, mission.estimatedTime * 1000);
+            }
+
+            updateLocation(role, id, location) {
+                if (role === 'greenhouse') {
+                    const greenhouse = this.data.greenhouses.get(id);
+                    if (greenhouse) {
+                        greenhouse.location = location;
+                        this.data.users.get(id).location = location;
+                    }
+                } else if (role === 'sorting') {
+                    const sortingCenter = this.data.sortingCenters.get(id);
+                    if (sortingCenter) {
+                        sortingCenter.location = location;
+                        this.data.users.get(id).location = location;
+                    }
+                } else if (role === 'driver') {
+                    const driver = this.data.drivers.get(id);
+                    if (driver) {
+                        driver.location = location;
+                        this.data.users.get(id).location = location;
+                    }
+                }
+                this.saveStateToLocalStorage();
+                this.notifySubscribers('locationUpdated', { role, id, location });
+            }
+
+            generateId() {
+                return Date.now().toString(36) + Math.random().toString(36).substr(2);
+            }
+
+            getRandomAvailableDriver() {
+                const availableDrivers = Array.from(this.data.drivers.values()).filter(d => d.status === 'available');
+                return availableDrivers[Math.floor(Math.random() * availableDrivers.length)];
+            }
+
+            addActivity(message, type = 'info') {
+                const activity = {
+                    id: this.generateId(),
+                    message,
+                    type,
+                    timestamp: new Date(),
+                    user: this.currentUser
+                };
+                this.data.activities.unshift(activity);
+                if (this.data.activities.length > 50) {
+                    this.data.activities = this.data.activities.slice(0, 50);
+                }
+                this.saveStateToLocalStorage();
+                this.notifySubscribers('activityAdded', activity);
+            }
+
+            updateServerTime() {
+                const now = new Date();
+                const timeString = now.toLocaleString('fa-IR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+                this.notifySubscribers('timeUpdated', timeString);
+            }
+
+            subscribe(event, callback) {
+                if (!this.subscribers.has(event)) {
+                    this.subscribers.set(event, []);
+                }
+                this.subscribers.get(event).push(callback);
+            }
+
+            notifySubscribers(event, data) {
+                if (this.subscribers.has(event)) {
+                    this.subscribers.get(event).forEach(callback => {
+                        if (event === 'requestCreated' || event === 'missionAssigned' || event === 'missionAccepted' || event === 'missionProgress' || event === 'missionCompleted') {
+                            if (data.driverId && callback.role === 'driver' && callback.id !== data.driverId) return;
+                            if (data.mission && data.mission.driverId && callback.role === 'driver' && callback.id !== data.mission.driverId) return;
+                            if (data.requestId) {
+                                const request = this.data.requests.get(data.requestId);
+                                if (request && callback.role === 'sorting' && callback.id !== request.sortingId) return;
+                                if (request && callback.role === 'greenhouse' && callback.id !== request.greenhouseId) return;
+                            }
+                            if (data.mission && callback.role === 'sorting' && callback.id !== data.mission.sortingId) return;
+                            if (data.mission && callback.role === 'greenhouse' && callback.id !== data.mission.greenhouseId) return;
+                        }
+                        callback(data);
+                    });
+                }
+            }
+
+            getRequests(filter = {}) {
+                let requests = Array.from(this.data.requests.values());
+                if (this.currentRole === 'sorting') {
+                    requests = requests.filter(r => r.sortingId === this.currentUser.id);
+                } else if (this.currentRole === 'greenhouse') {
+                    requests = requests.filter(r => r.greenhouseId === this.currentUser.id);
+                }
+                if (filter.status) {
+                    requests = requests.filter(r => r.status === filter.status);
+                }
+                if (filter.type) {
+                    requests = requests.filter(r => r.type === filter.type);
+                }
+                return requests.sort((a, b) => b.timestamp - a.timestamp);
+            }
+
+            getMissions(filter = {}) {
+                let missions = Array.from(this.data.missions.values());
+                if (this.currentRole === 'driver') {
+                    missions = missions.filter(m => m.driverId === this.currentUser.id);
+                } else if (this.currentRole === 'sorting') {
+                    missions = missions.filter(m => {
+                        const request = this.data.requests.get(m.requestId);
+                        return request && request.sortingId === this.currentUser.id;
+                    });
+                } else if (this.currentRole === 'greenhouse') {
+                    missions = missions.filter(m => {
+                        const request = this.data.requests.get(m.requestId);
+                        return request && request.greenhouseId === this.currentUser.id;
+                    });
+                }
+                if (filter.status) {
+                    missions = missions.filter(m => m.status === filter.status);
+                }
+                if (filter.driverId) {
+                    missions = missions.filter(m => m.driverId === filter.driverId);
+                }
+                return missions.sort((a, b) => b.timestamp - a.timestamp);
+            }
+
+            getDrivers(filter = {}) {
+                let drivers = Array.from(this.data.drivers.values());
+                if (filter.status) {
+                    drivers = drivers.filter(d => d.status === filter.status);
+                }
+                if (filter.vehicleType) {
+                    drivers = drivers.filter(d => d.vehicleType === filter.vehicleType);
+                }
+                if (this.currentRole === 'sorting') {
+                    const relevantDriverIds = new Set();
+                    this.data.requests.forEach(r => {
+                        if (r.sortingId === this.currentUser.id && r.assignedDriver) {
+                            relevantDriverIds.add(r.assignedDriver);
+                        }
+                    });
+                    drivers = drivers.filter(d => relevantDriverIds.has(d.id));
+                }
+                return drivers;
+            }
+
+            getStats() {
+                return {
+                    totalCompleted: this.getMissions({ status: 'completed' }).length,
+                    totalActive: this.getMissions().filter(m => ['accepted', 'en_route', 'loading', 'returning'].includes(m.status)).length,
+                    totalPending: this.getRequests({ status: 'pending' }).length,
+                    totalDrivers: this.getDrivers({ status: 'available' }).length
+                };
+            }
+
+            addUser(userData) {
+                const user = {
+                    id: this.generateId(),
+                    ...userData,
+                    timestamp: new Date(),
+                    location: userData.location || { lat: 35.6892, lng: 51.3890 }
+                };
+                if (user.role === 'greenhouse') {
+                    const greenhouse = {
+                        id: user.id,
+                        name: user.name,
+                        location: user.location,
+                        type: 'سبزیجات',
+                        capacity: 50,
+                        owner: user.name,
+                        password: user.password
+                    };
+                    this.data.greenhouses.set(user.id, greenhouse);
+                } else if (user.role === 'sorting') {
+                    const sortingCenter = {
+                        id: user.id,
+                        name: user.name,
+                        location: user.location,
+                        capacity: 100,
+                        currentLoad: 0,
+                        address: `مکان جدید - ${user.name}`,
+                        password: user.password
+                    };
+                    this.data.sortingCenters.set(user.id, sortingCenter);
+                } else if (user.role === 'driver') {
+                    const driver = {
+                        id: user.id,
+                        name: user.name,
+                        phone: '09120000000',
+                        vehicleType: 'empty',
+                        vehicleModel: 'وانت',
+                        plateNumber: '00ا000-00',
+                        status: 'available',
+                        location: user.location,
+                        rating: 4.0,
+                        password: user.password
+                    };
+                    this.data.drivers.set(user.id, driver);
+                }
+                this.data.users.set(user.id, user);
+                this.addActivity(`کاربر جدید ${user.name} ثبت‌نام کرد`, 'system');
+                return user;
+            }
+
+            validateUser(userId, role, password) {
+                const user = this.data.users.get(userId);
+                return user && user.role === role && user.password === password;
+            }
+
+            rejectMission(missionId, driverId) {
+                const mission = this.data.missions.get(missionId);
+                const driver = this.data.drivers.get(driverId);
+                if (mission && driver && mission.driverId === driverId) {
+                    const request = this.data.requests.get(mission.requestId);
+                    if (request) {
+                        request.status = 'pending';
+                        request.assignedDriver = null;
+                    }
+                    this.data.missions.delete(missionId);
+                    this.addActivity(`ماموریت توسط راننده ${driver.name} رد شد`, 'mission');
+                    this.notifySubscribers('missionRejected', { missionId, requestId: mission.requestId, sortingId: request.sortingId });
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        class LogisticsUI {
+            constructor(dataManager) {
+                this.dataManager = dataManager;
+                this.currentRole = null;
+                this.selectedRequest = null;
+                this.selectedMission = null;
+                this.selectedRoleForAuth = null;
+                this.selectedLocation = null;
+                this.tempMarker = null;
+                this.setupSubscriptions();
+                this.updateRoleSelectionStats();
+                this.checkLoggedInUser();
+                this.listenForStorageChanges();
+            }
+
+            listenForStorageChanges() {
+                window.addEventListener('storage', (event) => {
+                    if (event.key === 'logisticsState' || event.key === 'users') {
+                        this.dataManager.loadStateFromLocalStorage();
+                        this.refreshDashboard();
+                    }
+                });
+            }
+
+            refreshDashboard() {
+                if (document.getElementById('mainDashboard') && !document.getElementById('mainDashboard').classList.contains('hidden')) {
+                    this.updateStats();
+                    this.loadRoleControlPanel(this.currentRole);
+                    this.renderMap();
+                    this.updateActivityFeed();
+                    this.setRoleHeader(this.currentRole);
+                }
+                if (document.getElementById('roleSelectionScreen') && !document.getElementById('roleSelectionScreen').classList.contains('hidden')) {
+                    this.updateRoleSelectionStats();
+                }
+            }
+
+            updateActivityFeed() {
+                const feed = document.getElementById('activityFeed');
+                if (!feed) return;
+                feed.innerHTML = '';
+                const activities = this.dataManager.data.activities;
+                activities.forEach(activity => this.addActivityToFeed(activity));
+            }
+
+            setupSubscriptions() {
+                this.dataManager.subscribe('requestCreated', data => {
+                    if (this.dataManager.currentRole === 'sorting' && data.sortingId !== this.dataManager.currentUser?.id) return;
+                    if (this.dataManager.currentRole === 'greenhouse' && data.greenhouseId !== this.dataManager.currentUser?.id) return;
+                    this.updateRequestsDisplay();
+                    this.showNotification(`درخواست جدید از ${data.greenhouseName} دریافت شد`, 'info');
+                });
+                this.dataManager.subscribe('missionAssigned', ({ mission, driverId }) => {
+                    if (this.dataManager.currentRole === 'driver' && driverId !== this.dataManager.currentUser?.id) return;
+                    const request = this.dataManager.data.requests.get(mission.requestId);
+                    if (this.dataManager.currentRole === 'sorting' && request.sortingId !== this.dataManager.currentUser?.id) return;
+                    if (this.dataManager.currentRole === 'greenhouse' && request.greenhouseId !== this.dataManager.currentUser?.id) return;
+                    this.updateMissionsDisplay();
+                    this.showNotification(`ماموریت جدید به ${mission.driverName} اختصاص یافت`, 'success');
+                });
+                this.dataManager.subscribe('missionAccepted', ({ mission, driverId }) => {
+                    if (this.dataManager.currentRole === 'driver' && driverId !== this.dataManager.currentUser?.id) return;
+                    const request = this.dataManager.data.requests.get(mission.requestId);
+                    if (this.dataManager.currentRole === 'sorting' && request.sortingId !== this.dataManager.currentUser?.id) return;
+                    if (this.dataManager.currentRole === 'greenhouse' && request.greenhouseId !== this.dataManager.currentUser?.id) return;
+                    this.updateMissionsDisplay();
+                    this.renderMap();
+                });
+                this.dataManager.subscribe('missionProgress', ({ mission, driverId }) => {
+                    if (this.dataManager.currentRole === 'driver' && driverId !== this.dataManager.currentUser?.id) return;
+                    const request = this.dataManager.data.requests.get(mission.requestId);
+                    if (this.dataManager.currentRole === 'sorting' && request.sortingId !== this.dataManager.currentUser?.id) return;
+                    if (this.dataManager.currentRole === 'greenhouse' && request.greenhouseId !== this.dataManager.currentUser?.id) return;
+                    this.updateMissionsDisplay();
+                    this.renderMap();
+                });
+                this.dataManager.subscribe('missionCompleted', ({ mission, driverId }) => {
+                    if (this.dataManager.currentRole === 'driver' && driverId !== this.dataManager.currentUser?.id) return;
+                    const request = this.dataManager.data.requests.get(mission.requestId);
+                    if (this.dataManager.currentRole === 'sorting' && request.sortingId !== this.dataManager.currentUser?.id) return;
+                    if (this.dataManager.currentRole === 'greenhouse' && request.greenhouseId !== this.dataManager.currentUser?.id) return;
+                    this.updateStats();
+                    this.updateMissionsDisplay();
+                    this.renderMap();
+                    this.showNotification(`ماموریت ${mission.driverName} تکمیل شد`, 'success');
+                });
+                this.dataManager.subscribe('driversUpdated', drivers => {
+                    const relevantDriverIds = new Set();
+                    this.dataManager.getMissions().forEach(m => {
+                        if (this.dataManager.currentRole === 'driver' && m.driverId !== this.dataManager.currentUser?.id) return;
+                        const request = this.dataManager.data.requests.get(m.requestId);
+                        if (this.dataManager.currentRole === 'sorting' && request?.sortingId !== this.dataManager.currentUser?.id) return;
+                        if (this.dataManager.currentRole === 'greenhouse' && request?.greenhouseId !== this.dataManager.currentUser?.id) return;
+                        relevantDriverIds.add(m.driverId);
+                    });
+                    const filteredDrivers = drivers.filter(d => relevantDriverIds.has(d.id));
+                    this.updateDriverLocations(filteredDrivers);
+                });
+                this.dataManager.subscribe('activityAdded', activity => {
+                    if (activity.user && activity.user.id !== this.dataManager.currentUser?.id) return;
+                    this.addActivityToFeed(activity);
+                });
+                this.dataManager.subscribe('timeUpdated', timeString => {
+                    const timeEl = document.getElementById('serverTime');
+                    if (timeEl) timeEl.textContent = timeString;
+                });
+                this.dataManager.subscribe('locationUpdated', data => {
+                    if (data.role === 'driver' && !this.dataManager.getMissions().some(m => m.driverId === data.id && (m.greenhouseId === this.dataManager.currentUser?.id || m.sortingId === this.dataManager.currentUser?.id))) return;
+                    if (data.role === 'sorting' && data.id !== this.dataManager.currentUser?.id) return;
+                    if (data.role === 'greenhouse' && data.id !== this.dataManager.currentUser?.id) return;
+                    this.renderMap();
+                });
+                this.dataManager.subscribe('error', message => {
+                    this.showNotification(message, 'error');
+                });
+                this.dataManager.subscribe('missionRejected', ({ requestId, sortingId }) => {
+                    if (this.currentRole === 'sorting' && this.dataManager.currentUser.id === sortingId) {
+                        const request = this.dataManager.data.requests.get(requestId);
+                        if (request) {
+                            this.showNotification(`ماموریت برای ${request.greenhouseName} رد شد و به لیست انتظار بازگشت.`, 'info');
+                            this.updateRequestsDisplay();
+                            this.updateDriverSelect();
+                        }
+                    }
+                });
+            }
+
+            updateRoleSelectionStats() {
+                setInterval(() => {
+                    document.getElementById('onlineUsers').textContent = this.dataManager.data.users.size;
+                    document.getElementById('activeRequests').textContent = this.dataManager.getRequests({ status: 'pending' }).length;
+                    document.getElementById('availableDrivers').textContent = this.dataManager.getDrivers({ status: 'available' }).length;
+                    document.getElementById('completedToday').textContent = this.dataManager.getMissions({ status: 'completed' }).length;
+                }, 5000);
+            }
+
+            checkLoggedInUser() {
+                const loggedInUser = JSON.parse(localStorage.getItem('loggedInUser'));
+                if (loggedInUser && loggedInUser.id && loggedInUser.role) {
+                    const userData = this.getUserDataByRole(loggedInUser.role, loggedInUser.id);
+                    if (userData) {
+                        this.dataManager.currentUser = userData;
+                        this.dataManager.currentRole = loggedInUser.role;
+                        this.currentRole = loggedInUser.role;
+                        document.getElementById('roleSelectionScreen').classList.add('hidden');
+                        document.getElementById('authScreen').classList.add('hidden');
+                        document.getElementById('mainDashboard').classList.remove('hidden');
+                        this.initializeDashboard(loggedInUser.role);
+                    }
+                }
+            }
+
+            getUserDataByRole(role, id) {
+                if (role === 'greenhouse') return this.dataManager.data.greenhouses.get(id);
+                if (role === 'sorting') return this.dataManager.data.sortingCenters.get(id);
+                if (role === 'driver') return this.dataManager.data.drivers.get(id);
+                return null;
+            }
+
+            initializeAuthScreen(role) {
+                this.selectedRoleForAuth = role;
+                const roleSelectionScreen = document.getElementById('roleSelectionScreen');
+                const authScreen = document.getElementById('authScreen');
+                if (!roleSelectionScreen || !authScreen) {
+                    this.showNotification('خطا در بارگذاری صفحه ورود', 'error');
+                    return;
+                }
+                roleSelectionScreen.classList.add('hidden');
+                authScreen.classList.remove('hidden');
+                const loginTab = document.getElementById('loginTab');
+                const signupTab = document.getElementById('signupTab');
+                const loginForm = document.getElementById('loginForm');
+                const signupForm = document.getElementById('signupForm');
+                if (!loginTab || !signupTab || !loginForm || !signupForm) {
+                    this.showNotification('خطا در بارگذاری فرم‌های ورود/ثبت‌نام', 'error');
+                    return;
+                }
+                loginTab.addEventListener('click', () => {
+                    loginTab.classList.add('active-tab');
+                    signupTab.classList.remove('active-tab');
+                    loginForm.classList.remove('hidden');
+                    signupForm.classList.add('hidden');
+                    document.getElementById('authTitle').textContent = 'ورود به سیستم';
+                });
+                signupTab.addEventListener('click', () => {
+                    signupTab.classList.add('active-tab');
+                    loginTab.classList.remove('active-tab');
+                    signupForm.classList.remove('hidden');
+                    loginForm.classList.add('hidden');
+                    document.getElementById('authTitle').textContent = 'ثبت‌نام در سیستم';
+                });
+                this.populateLoginSelect();
+                this.populateSignupSelect();
+                document.getElementById('loginBtn').addEventListener('click', () => this.handleLogin());
+                document.getElementById('signupBtn').addEventListener('click', () => this.handleSignup());
+            }
+
+            populateLoginSelect() {
+                const select = document.getElementById('loginUserSelect');
+                if (!select) return;
+                select.innerHTML = '<option value="" class="text-gray-800">انتخاب کنید...</option>';
+                const users = Array.from(this.dataManager.data.users.values()).filter(user => user.role === this.selectedRoleForAuth);
+                if (users.length === 0) {
+                    select.innerHTML += '<option value="" class="text-gray-800">هیچ حسابی موجود نیست</option>';
+                    return;
+                }
+                users.forEach(user => {
+                    const userData = this.getUserDataByRole(user.role, user.id);
+                    if (userData) {
+                        const option = document.createElement('option');
+                        option.value = user.id;
+                        option.textContent = user.name + (user.role === 'driver' ? ` - ${userData.vehicleModel} (${userData.plateNumber})` : '');
+                        option.className = 'text-gray-800';
+                        select.appendChild(option);
+                    }
+                });
+            }
+
+            populateSignupSelect() {
+                const select = document.getElementById('signupRoleSelect');
+                if (!select) return;
+                select.innerHTML = '<option value="" class="text-gray-800">انتخاب کنید...</option>';
+                const options = [
+                    { value: 'greenhouse', text: 'گلخانه‌دار' },
+                    { value: 'sorting', text: 'مرکز سورتینگ' },
+                    { value: 'driver', text: 'راننده' }
+                ].filter(opt => opt.value === this.selectedRoleForAuth);
+                options.forEach(opt => {
+                    const option = document.createElement('option');
+                    option.value = opt.value;
+                    option.textContent = opt.text;
+                    option.className = 'text-gray-800';
+                    select.appendChild(option);
+                });
+                select.value = this.selectedRoleForAuth;
+                select.disabled = true;
+            }
+
+            handleLogin() {
+                const userSelect = document.getElementById('loginUserSelect');
+                const passwordInput = document.getElementById('loginPasswordInput');
+                if (!userSelect.value) {
+                    this.showNotification('لطفاً یک حساب انتخاب کنید', 'error');
+                    return;
+                }
+                if (!passwordInput.value || passwordInput.value.length < 6) {
+                    this.showNotification('رمز عبور باید حداقل 6 کاراکتر باشد', 'error');
+                    return;
+                }
+                const userData = this.getUserDataByRole(this.selectedRoleForAuth, userSelect.value);
+                if (!userData) {
+                    this.showNotification('حساب یافت نشد', 'error');
+                    return;
+                }
+                if (!this.dataManager.validateUser(userSelect.value, this.selectedRoleForAuth, passwordInput.value)) {
+                    this.showNotification('رمز عبور نادرست است', 'error');
+                    return;
+                }
+                this.showLoading(true);
+                setTimeout(() => {
+                    this.dataManager.currentUser = userData;
+                    this.dataManager.currentRole = this.selectedRoleForAuth;
+                    localStorage.setItem('loggedInUser', JSON.stringify({ id: userData.id, role: this.selectedRoleForAuth }));
+                    document.getElementById('authScreen').classList.add('hidden');
+                    document.getElementById('mainDashboard').classList.remove('hidden');
+                    this.initializeDashboard(this.selectedRoleForAuth);
+                    this.showLoading(false);
+                    this.showNotification('با موفقیت وارد شدید', 'success');
+                }, 1500);
+            }
+
+            handleSignup() {
+                const nameInput = document.getElementById('signupNameInput');
+                const roleSelect = document.getElementById('signupRoleSelect');
+                const passwordInput = document.getElementById('signupPasswordInput');
+                if (!nameInput.value.trim()) {
+                    this.showNotification('لطفاً نام خود را وارد کنید', 'error');
+                    return;
+                }
+                if (!roleSelect.value) {
+                    this.showNotification('لطفاً نقش را انتخاب کنید', 'error');
+                    return;
+                }
+                if (!passwordInput.value || passwordInput.value.length < 6) {
+                    this.showNotification('رمز عبور باید حداقل 6 کاراکتر باشد', 'error');
+                    return;
+                }
+                this.showLoading(true);
+                setTimeout(() => {
+                    const user = this.dataManager.addUser({
+                        name: nameInput.value.trim(),
+                        role: roleSelect.value,
+                        password: passwordInput.value
+                    });
+                    this.dataManager.currentUser = this.getUserDataByRole(roleSelect.value, user.id);
+                    this.dataManager.currentRole = roleSelect.value;
+                    localStorage.setItem('loggedInUser', JSON.stringify({ id: user.id, role: roleSelect.value }));
+                    this.populateLoginSelect();
+                    document.getElementById('authScreen').classList.add('hidden');
+                    document.getElementById('mainDashboard').classList.remove('hidden');
+                    this.initializeDashboard(roleSelect.value);
+                    this.showLoading(false);
+                    this.showNotification('ثبت‌نام با موفقیت انجام شد', 'success');
+                }, 1500);
+            }
+
+            initializeDashboard(role) {
+                this.currentRole = role;
+                this.dataManager.currentRole = role;
+                this.setRoleHeader(role);
+                this.loadRoleControlPanel(role);
+                this.renderMap();
+                this.updateStats();
+                this.setupDashboardEventListeners();
+                this.setupLocationSelector();
+            }
+
+            setRoleHeader(role) {
+                const roleConfigs = {
+                    greenhouse: {
+                        icon: '<i class="fas fa-seedling text-white text-xl"></i>',
+                        iconBg: 'bg-gradient-to-br from-green-500 to-green-600',
+                        title: 'پنل گلخانه‌دار',
+                        description: 'مدیریت درخواست‌های حمل و نقل'
+                    },
+                    sorting: {
+                        icon: '<i class="fas fa-warehouse text-white text-xl"></i>',
+                        iconBg: 'bg-gradient-to-br from-blue-500 to-blue-600',
+                        title: 'پنل مرکز سورتینگ',
+                        description: 'مدیریت عملیات و اعزام رانندگان'
+                    },
+                    driver: {
+                        icon: '<i class="fas fa-truck text-white text-xl"></i>',
+                        iconBg: 'bg-gradient-to-br from-amber-500 to-amber-600',
+                        title: 'پنل راننده',
+                        description: 'دریافت و انجام ماموریت‌ها'
+                    }
+                };
+                const config = roleConfigs[role];
+                document.getElementById('roleIcon').innerHTML = config.icon;
+                document.getElementById('roleIcon').className = `w-12 h-12 rounded-xl flex items-center justify-center shadow-lg ${config.iconBg}`;
+                document.getElementById('roleTitle').textContent = config.title;
+                document.getElementById('roleDescription').textContent = config.description;
+                if (this.dataManager.currentUser) {
+                    document.getElementById('roleTitle').textContent += ` - ${this.dataManager.currentUser.name}`;
+                    if (role === 'driver') {
+                        document.getElementById('roleDescription').textContent = `${this.dataManager.currentUser.vehicleModel} - ${this.dataManager.currentUser.plateNumber} - امتیاز: ${this.dataManager.currentUser.rating}`;
+                    } else if (role === 'sorting') {
+                        document.getElementById('roleDescription').textContent = `ظرفیت: ${this.dataManager.currentUser.capacity} - بار فعلی: ${Math.round(this.dataManager.currentUser.currentLoad)}`;
+                    } else if (role === 'greenhouse') {
+                        document.getElementById('roleDescription').textContent = `مدیریت ${this.dataManager.currentUser.type} - مالک: ${this.dataManager.currentUser.owner}`;
+                    }
+                }
+            }
+
+            loadRoleControlPanel(role) {
+                const panel = document.getElementById('roleControlPanel');
+                switch (role) {
+                    case 'greenhouse':
+                        panel.innerHTML = this.getGreenhousePanel();
+                        break;
+                    case 'sorting':
+                        panel.innerHTML = this.getSortingPanel();
+                        break;
+                    case 'driver':
+                        panel.innerHTML = this.getDriverPanel();
+                        break;
+                }
+                this.initializeRoleSpecificFeatures(role);
+            }
+
+            getGreenhousePanel() {
+                return `
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-white font-medium mb-2">انتخاب مرکز سورتینگ</label>
+                            <select id="sortingSelect" class="w-full bg-slate-700/50 border border-slate-600 rounded-xl px-4 py-3 text-white focus:border-green-400 focus:outline-none">
+                                <option value="" class="text-gray-800">انتخاب کنید...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-white font-medium mb-2">تعداد سبد *</label>
+                            <input type="number" id="basketQuantity" class="w-full bg-slate-700/50 border border-slate-600 rounded-xl px-4 py-3 text-white focus:border-green-400 focus:outline-none" placeholder="تعداد سبد را وارد کنید" min="1" required>
+                        </div>
+                        <div>
+                            <label class="block text-white font-medium mb-3">نوع درخواست</label>
+                            <div class="grid grid-cols-1 gap-3">
+                                <button id="emptyBasketBtn" class="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white py-4 px-6 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg">
+                                    <i class="fas fa-shopping-basket ml-2"></i>درخواست سبد خالی
+                                </button>
+                                <button id="fullBasketBtn" class="bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white py-4 px-6 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg">
+                                    <i class="fas fa-box ml-2"></i>ارسال محصولات
+                                </button>
+                            </div>
+                        </div>
+                        <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                            <h4 class="text-white font-medium mb-2 flex items-center">
+                                <i class="fas fa-list text-green-400 ml-2"></i>درخواست‌های من
+                            </h4>
+                            <div id="myRequests" class="space-y-2 max-h-32 overflow-y-auto"></div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            getSortingPanel() {
+                return `
+                    <div class="space-y-4">
+                        <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                            <h4 class="text-white font-medium mb-3 flex items-center">
+                                <i class="fas fa-inbox text-blue-400 ml-2"></i>درخواست‌های جدید
+                            </h4>
+                            <div id="incomingRequests" class="space-y-2 max-h-40 overflow-y-auto"></div>
+                        </div>
+                        <div>
+                            <label class="block text-white font-medium mb-2">انتخاب راننده</label>
+                            <select id="driverSelect" class="w-full bg-slate-700/50 border border-slate-600 rounded-xl px-4 py-3 text-white focus:border-blue-400 focus:outline-none">
+                                <option value="" class="text-gray-800">انتخاب راننده...</option>
+                            </select>
+                        </div>
+                        <button id="dispatchBtn" class="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-4 px-6 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fas fa-paper-plane ml-2"></i>اعزام راننده
+                        </button>
+                    </div>
+                `;
+            }
+
+            getDriverPanel() {
+                return `
+                    <div class="space-y-4">
+                        <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                            <h4 class="text-white font-medium mb-3 flex items-center">
+                                <i class="fas fa-tasks text-amber-400 ml-2"></i>ماموریت‌های جدید
+                            </h4>
+                            <div id="newMissions" class="space-y-2 max-h-40 overflow-y-auto"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button id="acceptMissionBtn" class="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg">
+                                <i class="fas fa-check ml-1"></i>پذیرش
+                            </button>
+                            <button id="rejectMissionBtn" class="bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg">
+                                <i class="fas fa-times ml-1"></i>رد
+                            </button>
+                        </div>
+                        <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                            <h4 class="text-white font-medium mb-2 flex items-center">
+                                <i class="fas fa-info-circle text-amber-400 ml-2"></i>وضعیت من
+                            </h4>
+                            <div id="driverStatus" class="text-green-400 font-medium">آماده دریافت ماموریت</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            initializeRoleSpecificFeatures(role) {
+                switch (role) {
+                    case 'greenhouse':
+                        this.populateSortingCenters();
+                        this.updateMyRequests();
+                        break;
+                    case 'sorting':
+                        this.updateRequestsDisplay();
+                        this.updateDriverSelect();
+                        break;
+                    case 'driver':
+                        this.updateMissionsDisplay();
+                        this.updateDriverStatus();
+                        break;
+                }
+            }
+
+            setupDashboardEventListeners() {
+                const emptyBasketBtn = document.getElementById('emptyBasketBtn');
+                const fullBasketBtn = document.getElementById('fullBasketBtn');
+                if (emptyBasketBtn) {
+                    emptyBasketBtn.addEventListener('click', () => this.createRequest('empty'));
+                }
+                if (fullBasketBtn) {
+                    fullBasketBtn.addEventListener('click', () => this.createRequest('full'));
+                }
+                const dispatchBtn = document.getElementById('dispatchBtn');
+                if (dispatchBtn) {
+                    dispatchBtn.addEventListener('click', () => this.dispatchDriver());
+                }
+                const acceptMissionBtn = document.getElementById('acceptMissionBtn');
+                const rejectMissionBtn = document.getElementById('rejectMissionBtn');
+                if (acceptMissionBtn) {
+                    acceptMissionBtn.addEventListener('click', () => this.acceptMission());
+                }
+                if (rejectMissionBtn) {
+                    rejectMissionBtn.addEventListener('click', () => this.rejectMission());
+                }
+                const refreshCurrentMapBtn = document.getElementById('refreshCurrentMap');
+                const clearActivityBtn = document.getElementById('clearActivity');
+                const exportActivityBtn = document.getElementById('exportActivity');
+                if (refreshCurrentMapBtn) {
+                    refreshCurrentMapBtn.addEventListener('click', () => {
+                        this.renderMap();
+                        this.showNotification('نقشه بروزرسانی شد', 'success');
+                    });
+                }
+                if (clearActivityBtn) {
+                    clearActivityBtn.addEventListener('click', () => this.clearActivity());
+                }
+                if (exportActivityBtn) {
+                    exportActivityBtn.addEventListener('click', () => this.exportActivity());
+                }
+            }
+
+            setupLocationSelector() {
+                const selectLocationBtn = document.getElementById('selectLocationBtn');
+                const locationSelector = document.getElementById('locationSelector');
+                const locationTypeSelect = document.getElementById('locationTypeSelect');
+                const locationNameSelect = document.getElementById('locationNameSelect');
+                const confirmLocationBtn = document.getElementById('confirmLocationBtn');
+                const cancelLocationBtn = document.getElementById('cancelLocationBtn');
+                if (selectLocationBtn && locationSelector) {
+                    selectLocationBtn.addEventListener('click', () => {
+                        locationSelector.classList.toggle('hidden');
+                        if (!locationSelector.classList.contains('hidden')) {
+                            this.populateLocationNameSelect(locationTypeSelect.value);
+                            this.mainMap.on('click', this.handleMapClick.bind(this));
+                        } else {
+                            this.mainMap.off('click', this.handleMapClick.bind(this));
+                            if (this.tempMarker) {
+                                this.mainMap.removeLayer(this.tempMarker);
+                                this.tempMarker = null;
+                            }
+                            this.selectedLocation = null;
+                        }
+                    });
+                }
+                if (locationTypeSelect && locationNameSelect) {
+                    locationTypeSelect.addEventListener('change', () => {
+                        this.populateLocationNameSelect(locationTypeSelect.value);
+                    });
+                }
+                if (confirmLocationBtn) {
+                    confirmLocationBtn.addEventListener('click', () => {
+                        if (!this.selectedLocation || !locationTypeSelect.value || !locationNameSelect.value) {
+                            this.showNotification('لطفاً نوع مکان، نام مکان و موقعیت روی نقشه را انتخاب کنید', 'error');
+                            return;
+                        }
+                        this.dataManager.updateLocation(locationTypeSelect.value, locationNameSelect.value, this.selectedLocation);
+                        this.showNotification('موقعیت با موفقیت به‌روزرسانی شد', 'success');
+                        locationSelector.classList.add('hidden');
+                        this.mainMap.off('click', this.handleMapClick.bind(this));
+                        if (this.tempMarker) {
+                            this.mainMap.removeLayer(this.tempMarker);
+                            this.tempMarker = null;
+                        }
+                        this.selectedLocation = null;
+                    });
+                }
+                if (cancelLocationBtn) {
+                    cancelLocationBtn.addEventListener('click', () => {
+                        locationSelector.classList.add('hidden');
+                        this.mainMap.off('click', this.handleMapClick.bind(this));
+                        if (this.tempMarker) {
+                            this.mainMap.removeLayer(this.tempMarker);
+                            this.tempMarker = null;
+                        }
+                        this.selectedLocation = null;
+                    });
+                }
+            }
+
+            populateLocationNameSelect(type) {
+                const select = document.getElementById('locationNameSelect');
+                if (!select) return;
+                select.innerHTML = '<option value="" class="text-gray-800">انتخاب کنید...</option>';
+                let items = [];
+                if (type === 'greenhouse') {
+                    items = Array.from(this.dataManager.data.greenhouses.values());
+                } else if (type === 'sorting') {
+                    items = Array.from(this.dataManager.data.sortingCenters.values());
+                } else if (type === 'driver') {
+                    items = Array.from(this.dataManager.data.drivers.values());
+                }
+                items.forEach(item => {
+                    const option = document.createElement('option');
+                    option.value = item.id;
+                    option.textContent = item.name + (type === 'driver' ? ` - ${item.vehicleModel} (${item.plateNumber})` : '');
+                    option.className = 'text-gray-800';
+                    select.appendChild(option);
+                });
+            }
+
+            handleMapClick(e) {
+                this.selectedLocation = { lat: e.latlng.lat, lng: e.latlng.lng };
+                if (this.tempMarker) {
+                    this.mainMap.removeLayer(this.tempMarker);
+                }
+                this.tempMarker = L.marker([this.selectedLocation.lat, this.selectedLocation.lng], {
+                    icon: L.divIcon({
+                        className: 'custom-marker location-marker',
+                        html: '<i class="fas fa-map-pin text-red-500"></i>',
+                        iconSize: [40, 40]
+                    })
+                }).addTo(this.mainMap);
+            }
+
+
+populateSortingCenters() {
+    const select = document.getElementById('sortingSelect');
+    if (!select) return;
+    select.innerHTML = '<option value="" class="text-gray-800">انتخاب کنید...</option>';
+    const sortingCenters = Array.from(this.dataManager.data.sortingCenters.values());
+    sortingCenters.forEach(center => {
+        const option = document.createElement('option');
+        option.value = center.id;
+        option.textContent = center.name;
+        option.className = 'text-gray-800';
+        select.appendChild(option);
+    });
+}
+
+createRequest(type) {
+    if (!this.dataManager.currentUser) {
+        this.showNotification('لطفاً ابتدا وارد شوید', 'error');
+        return;
+    }
+
+    const sortingSelect = document.getElementById('sortingSelect');
+    const basketQuantityInput = document.getElementById('basketQuantity');
+
+    if (!sortingSelect || !sortingSelect.value) {
+        this.showNotification('لطفاً یک مرکز سورتینگ انتخاب کنید', 'error');
+        return;
+    }
+
+    if (!basketQuantityInput.value || basketQuantityInput.value < 1) {
+        this.showNotification('لطفاً تعداد سبد را وارد کنید', 'error');
+        return;
+    }
+
+    const sortingCenter = this.dataManager.data.sortingCenters.get(sortingSelect.value);
+    if (!sortingCenter) {
+        this.showNotification('مرکز سورتینگ نامعتبر است', 'error');
+        return;
+    }
+
+    this.showLoading(true);
+
+    setTimeout(() => {
+        const request = this.dataManager.createRequest({
+            type: type,
+            sortingId: sortingCenter.id,
+            sortingName: sortingCenter.name,
+            greenhouseId: this.dataManager.currentUser.id,
+            greenhouseName: this.dataManager.currentUser.name,
+            priority: type === 'full' ? 'high' : 'normal',
+            productType: this.dataManager.currentUser.type || 'نامشخص',
+            quantity: parseInt(basketQuantityInput.value)
+        });
+
+        if (request) {
+            this.updateMyRequests();
+            this.showLoading(false);
+            this.showNotification(`درخواست ${type === 'empty' ? 'سبد خالی' : 'ارسال محصولات'} ثبت شد`, 'success');
+        }
+    }, 1000);
+}
+
+updateMyRequests() {
+    const requestsContainer = document.getElementById('myRequests');
+    if (!requestsContainer) return;
+    const requests = this.dataManager.getRequests();
+    requestsContainer.innerHTML = requests.length === 0 ? '<p class="text-slate-400 text-sm">هیچ درخواستی وجود ندارد</p>' : '';
+    requests.forEach(request => {
+        const requestEl = document.createElement('div');
+        requestEl.className = 'bg-slate-700/30 p-3 rounded-lg border border-slate-600 hover:bg-slate-600/50 transition-colors cursor-pointer';
+        requestEl.innerHTML = `
+            <div class="flex justify-between items-center">
+                <div>
+                    <div class="text-white font-medium">${request.type === 'empty' ? 'سبد خالی' : 'ارسال محصولات'} - ${request.quantity} سبد</div>
+                    <div class="text-slate-400 text-sm">به ${request.sortingName}</div>
+                </div>
+                <div class="text-sm ${request.status === 'pending' ? 'text-yellow-400' : request.status === 'assigned' ? 'text-blue-400' : 'text-green-400'}">
+                    ${request.status === 'pending' ? 'در انتظار' : request.status === 'assigned' ? 'اختصاص یافته' : 'تکمیل شده'}
+                </div>
+            </div>
+        `;
+        requestsContainer.appendChild(requestEl);
+    });
+}
+
+updateRequestsDisplay() {
+    const requestsContainer = document.getElementById('incomingRequests');
+    if (!requestsContainer) return;
+    const requests = this.dataManager.getRequests({ status: 'pending' });
+    requestsContainer.innerHTML = requests.length === 0 ? '<p class="text-slate-400 text-sm">هیچ درخواستی وجود ندارد</p>' : '';
+    requests.forEach(request => {
+        const requestEl = document.createElement('div');
+        requestEl.className = `bg-slate-700/30 p-3 rounded-lg border border-slate-600 hover:bg-slate-600/50 transition-colors cursor-pointer ${this.selectedRequest === request.id ? 'border-blue-500' : ''}`;
+        requestEl.innerHTML = `
+            <div class="flex justify-between items-center">
+                <div>
+                    <div class="text-white font-medium">${request.greenhouseName} - ${request.quantity} سبد</div>
+                    <div class="text-slate-400 text-sm">${request.type === 'empty' ? 'درخواست سبد خالی' : 'ارسال محصولات'}</div>
+                </div>
+                <div class="text-sm ${request.priority === 'high' ? 'text-red-400' : 'text-yellow-400'}">
+                    ${request.priority === 'high' ? 'فوری' : 'عادی'}
+                </div>
+            </div>
+        `;
+        requestEl.addEventListener('click', () => {
+            this.selectedRequest = request.id;
+            this.updateRequestsDisplay();
+            this.updateDriverSelect();
+        });
+        requestsContainer.appendChild(requestEl);
+    });
+}
+
+updateDriverSelect() {
+    const select = document.getElementById('driverSelect');
+    if (!select) return;
+    select.innerHTML = '<option value="" class="text-gray-800">انتخاب راننده...</option>';
+    const drivers = this.dataManager.getDrivers({ status: 'available' });
+    drivers.forEach(driver => {
+        const option = document.createElement('option');
+        option.value = driver.id;
+        option.textContent = `${driver.name} - ${driver.vehicleModel} (${driver.plateNumber})`;
+        option.className = 'text-gray-800';
+        select.appendChild(option);
+    });
+    const dispatchBtn = document.getElementById('dispatchBtn');
+    if (dispatchBtn) {
+        dispatchBtn.disabled = !this.selectedRequest || drivers.length === 0;
+    }
+}
+
+dispatchDriver() {
+    if (!this.selectedRequest) {
+        this.showNotification('لطفاً یک درخواست انتخاب کنید', 'error');
+        return;
+    }
+    const driverSelect = document.getElementById('driverSelect');
+    if (!driverSelect.value) {
+        this.showNotification('لطفاً یک راننده انتخاب کنید', 'error');
+        return;
+    }
+    this.showLoading(true);
+    setTimeout(() => {
+        const mission = this.dataManager.assignMission(this.selectedRequest, driverSelect.value);
+        if (mission) {
+            this.selectedRequest = null;
+            this.updateRequestsDisplay();
+            this.updateDriverSelect();
+            this.showLoading(false);
+            this.showNotification('راننده با موفقیت اعزام شد', 'success');
+        } else {
+            this.showLoading(false);
+            this.showNotification('خطا در اعزام راننده', 'error');
+        }
+    }, 1000);
+}
+
+updateMissionsDisplay() {
+    const missionsContainer = document.getElementById('newMissions');
+    if (!missionsContainer) return;
+    const missions = this.dataManager.getMissions();
+    missionsContainer.innerHTML = missions.length === 0 ? '<p class="text-slate-400 text-sm">هیچ ماموریتی وجود ندارد</p>' : '';
+    missions.forEach(mission => {
+        const missionEl = document.createElement('div');
+        missionEl.className = `bg-slate-700/30 p-3 rounded-lg border border-slate-600 hover:bg-slate-600/50 transition-colors cursor-pointer ${this.selectedMission === mission.id ? 'border-blue-500' : ''}`;
+        missionEl.innerHTML = `
+            <div class="flex justify-between items-center">
+                <div>
+                    <div class="text-white font-medium">${mission.from} به ${mission.to}</div>
+                    <div class="text-slate-400 text-sm">${mission.type === 'empty' ? 'تحویل سبد خالی' : 'حمل محصولات'} - ${mission.quantity} سبد</div>
+                </div>
+                <div class="text-sm ${mission.status === 'assigned' ? 'text-yellow-400' : mission.status === 'accepted' ? 'text-blue-400' : 'text-green-400'}">
+                    ${mission.status === 'assigned' ? 'در انتظار پذیرش' : mission.status === 'accepted' ? 'پذیرفته شده' : mission.status === 'en_route' ? 'در مسیر' : mission.status === 'loading' ? 'در حال بارگیری' : mission.status === 'returning' ? 'در حال بازگشت' : 'تکمیل شده'}
+                </div>
+            </div>
+        `;
+        missionEl.addEventListener('click', () => {
+            this.selectedMission = mission.id;
+            this.updateMissionsDisplay();
+        });
+        missionsContainer.appendChild(missionEl);
+    });
+}
+
+acceptMission() {
+    if (!this.selectedMission) {
+        this.showNotification('لطفاً یک ماموریت انتخاب کنید', 'error');
+        return;
+    }
+    this.showLoading(true);
+    setTimeout(() => {
+        const success = this.dataManager.acceptMission(this.selectedMission, this.dataManager.currentUser.id);
+        if (success) {
+            this.selectedMission = null;
+            this.updateMissionsDisplay();
+            this.updateDriverStatus();
+            this.showLoading(false);
+            this.showNotification('ماموریت با موفقیت پذیرفته شد', 'success');
+        } else {
+            this.showLoading(false);
+            this.showNotification('خطا در پذیرش ماموریت', 'error');
+        }
+    }, 1000);
+}
+
+rejectMission() {
+    if (!this.selectedMission) {
+        this.showNotification('لطفاً یک ماموریت انتخاب کنید', 'error');
+        return;
+    }
+    this.showLoading(true);
+    setTimeout(() => {
+        const success = this.dataManager.rejectMission(this.selectedMission, this.dataManager.currentUser.id);
+        if (success) {
+            this.selectedMission = null;
+            this.updateMissionsDisplay();
+            this.updateDriverStatus();
+            this.showLoading(false);
+            this.showNotification('ماموریت رد شد', 'info');
+        } else {
+            this.showLoading(false);
+            this.showNotification('خطا در رد ماموریت', 'error');
+        }
+    }, 1000);
+}
+
+updateDriverStatus() {
+    const statusEl = document.getElementById('driverStatus');
+    if (!statusEl) return;
+    const driver = this.dataManager.currentUser;
+    if (driver.currentMission) {
+        const mission = this.dataManager.data.missions.get(driver.currentMission);
+        if (mission) {
+            statusEl.textContent = `در حال انجام ماموریت: ${mission.from} به ${mission.to}`;
+            statusEl.className = 'text-blue-400 font-medium';
+        }
+    } else {
+        statusEl.textContent = 'آماده دریافت ماموریت';
+        statusEl.className = 'text-green-400 font-medium';
+    }
+}
+
+renderMap() {
+    const mapContainer = document.getElementById('mainMapContainer');
+    if (!mapContainer) return;
+    if (!this.mainMap) {
+        this.mainMap = L.map('mainMapContainer').setView([35.6892, 51.3890], 12);
+        this.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(this.mainMap);
+        this.markers = new Map();
+    }
+    this.markers.forEach(marker => this.mainMap.removeLayer(marker));
+    this.markers.clear();
+    if (this.dataManager.currentRole === 'greenhouse') {
+        const greenhouse = this.dataManager.currentUser;
+        if (greenhouse && greenhouse.location) {
+            const marker = L.marker([greenhouse.location.lat, greenhouse.location.lng], {
+                icon: L.divIcon({
+                    className: 'custom-marker marker-greenhouse',
+                    html: '<i class="fas fa-seedling text-green-500"></i>',
+                    iconSize: [40, 40]
+                })
+            }).addTo(this.mainMap);
+            marker.bindPopup(`<b>${greenhouse.name}</b><br>گلخانه`);
+            this.markers.set(greenhouse.id, marker);
+        }
+        const requests = this.dataManager.getRequests();
+        requests.forEach(request => {
+            const sortingCenter = this.dataManager.data.sortingCenters.get(request.sortingId);
+            if (sortingCenter && sortingCenter.location) {
+                const marker = L.marker([sortingCenter.location.lat, sortingCenter.location.lng], {
+                    icon: L.divIcon({
+                        className: 'custom-marker marker-sorting',
+                        html: '<i class="fas fa-warehouse text-blue-500"></i>',
+                        iconSize: [40, 40]
+                    })
+                }).addTo(this.mainMap);
+                marker.bindPopup(`<b>${sortingCenter.name}</b><br>مرکز سورتینگ`);
+                this.markers.set(sortingCenter.id, marker);
+            }
+        });
+    } else if (this.dataManager.currentRole === 'sorting') {
+        const sortingCenter = this.dataManager.currentUser;
+        if (sortingCenter && sortingCenter.location) {
+            const marker = L.marker([sortingCenter.location.lat, sortingCenter.location.lng], {
+                icon: L.divIcon({
+                    className: 'custom-marker marker-sorting',
+                    html: '<i class="fas fa-warehouse text-blue-500"></i>',
+                    iconSize: [40, 40]
+                })
+            }).addTo(this.mainMap);
+            marker.bindPopup(`<b>${sortingCenter.name}</b><br>مرکز سورتینگ`);
+            this.markers.set(sortingCenter.id, marker);
+        }
+        const requests = this.dataManager.getRequests();
+        requests.forEach(request => {
+            const greenhouse = this.dataManager.data.greenhouses.get(request.greenhouseId);
+            if (greenhouse && greenhouse.location) {
+                const marker = L.marker([greenhouse.location.lat, greenhouse.location.lng], {
+                    icon: L.divIcon({
+                        className: 'custom-marker marker-greenhouse',
+                        html: '<i class="fas fa-seedling text-green-500"></i>',
+                        iconSize: [40, 40]
+                    })
+                }).addTo(this.mainMap);
+                marker.bindPopup(`<b>${greenhouse.name}</b><br>گلخانه`);
+                this.markers.set(greenhouse.id, marker);
+            }
+        });
+    } else if (this.dataManager.currentRole === 'driver') {
+        const driver = this.dataManager.currentUser;
+        if (driver && driver.location) {
+            const marker = L.marker([driver.location.lat, driver.location.lng], {
+                icon: L.divIcon({
+                    className: 'custom-marker marker-driver',
+                    html: '<i class="fas fa-truck text-amber-500"></i>',
+                    iconSize: [40, 40]
+                })
+            }).addTo(this.mainMap);
+            marker.bindPopup(`<b>${driver.name}</b><br>${driver.vehicleModel} - ${driver.plateNumber}`);
+            this.markers.set(driver.id, marker);
+        }
+        const missions = this.dataManager.getMissions();
+        missions.forEach(mission => {
+            const request = this.dataManager.data.requests.get(mission.requestId);
+            if (request) {
+                const greenhouse = this.dataManager.data.greenhouses.get(request.greenhouseId);
+                const sortingCenter = this.dataManager.data.sortingCenters.get(request.sortingId);
+                if (greenhouse && greenhouse.location) {
+                    const marker = L.marker([greenhouse.location.lat, greenhouse.location.lng], {
+                        icon: L.divIcon({
+                            className: 'custom-marker marker-greenhouse',
+                            html: '<i class="fas fa-seedling text-green-500"></i>',
+                            iconSize: [40, 40]
+                        })
+                    }).addTo(this.mainMap);
+                    marker.bindPopup(`<b>${greenhouse.name}</b><br>گلخانه`);
+                    this.markers.set(greenhouse.id, marker);
+                }
+                if (sortingCenter && sortingCenter.location) {
+                    const marker = L.marker([sortingCenter.location.lat, sortingCenter.location.lng], {
+                        icon: L.divIcon({
+                            className: 'custom-marker marker-sorting',
+                            html: '<i class="fas fa-warehouse text-blue-500"></i>',
+                            iconSize: [40, 40]
+                        })
+                    }).addTo(this.mainMap);
+                    marker.bindPopup(`<b>${sortingCenter.name}</b><br>مرکز سورتینگ`);
+                    this.markers.set(sortingCenter.id, marker);
+                }
+            }
+        });
+    }
+    const normalMapBtn = document.getElementById('normalMapBtn');
+    const satelliteMapBtn = document.getElementById('satelliteMapBtn');
+    if (normalMapBtn && satelliteMapBtn) {
+        normalMapBtn.addEventListener('click', () => {
+            this.mainMap.removeLayer(this.tileLayer);
+            this.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(this.mainMap);
+            normalMapBtn.classList.add('bg-blue-500/50', 'border-blue-400/50');
+            satelliteMapBtn.classList.remove('bg-green-500/50', 'border-green-400/50');
+        });
+        satelliteMapBtn.addEventListener('click', () => {
+            this.mainMap.removeLayer(this.tileLayer);
+            this.tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+            }).addTo(this.mainMap);
+            satelliteMapBtn.classList.add('bg-green-500/50', 'border-green-400/50');
+            normalMapBtn.classList.remove('bg-blue-500/50', 'border-blue-400/50');
+        });
+    }
+}
+
+updateDriverLocations(drivers) {
+    drivers.forEach(driver => {
+        const marker = this.markers.get(driver.id);
+        if (marker) {
+            marker.setLatLng([driver.location.lat, driver.location.lng]);
+            marker.bindPopup(`<b>${driver.name}</b><br>${driver.vehicleModel} - ${driver.plateNumber}`);
+        }
+    });
+}
+
+updateStats() {
+    const stats = this.dataManager.getStats();
+    document.getElementById('totalCompleted').textContent = stats.totalCompleted;
+    document.getElementById('totalActive').textContent = stats.totalActive;
+    document.getElementById('totalPending').textContent = stats.totalPending;
+    document.getElementById('totalDrivers').textContent = stats.totalDrivers;
+}
+
+addActivityToFeed(activity) {
+    const feed = document.getElementById('activityFeed');
+    if (!feed) return;
+    const activityEl = document.createElement('div');
+    activityEl.className = `p-3 rounded-lg border border-slate-600 flex items-center space-x-3 space-x-reverse fade-in ${activity.type === 'request' ? 'bg-green-500/10 border-green-500/30' : activity.type === 'mission' ? 'bg-blue-500/10 border-blue-500/30' : activity.type === 'driver' ? 'bg-amber-500/10 border-amber-500/30' : activity.type === 'sorting' ? 'bg-purple-500/10 border-purple-500/30' : 'bg-slate-700/30'}`;
+    activityEl.innerHTML = `
+        <i class="fas ${activity.type === 'request' ? 'fa-shopping-basket text-green-400' : activity.type === 'mission' ? 'fa-truck text-blue-400' : activity.type === 'driver' ? 'fa-user text-amber-400' : activity.type === 'sorting' ? 'fa-warehouse text-purple-400' : 'fa-info-circle text-slate-400'}"></i>
+        <div>
+            <div class="text-white text-sm">${activity.message}</div>
+            <div class="text-slate-400 text-xs">${new Date(activity.timestamp).toLocaleString('fa-IR')}</div>
+        </div>
+    `;
+    feed.insertBefore(activityEl, feed.firstChild);
+    if (feed.children.length > 50) {
+        feed.removeChild(feed.lastChild);
+    }
+}
+
+clearActivity() {
+    const feed = document.getElementById('activityFeed');
+    if (feed) {
+        feed.innerHTML = '';
+        this.dataManager.data.activities = [];
+        this.showNotification('فید فعالیت‌ها پاک شد', 'info');
+    }
+}
+
+exportActivity() {
+    const activities = this.dataManager.data.activities;
+    const csvContent = activities.map(activity => {
+        return `"${activity.message.replace(/"/g, '""')}","${activity.type}","${new Date(activity.timestamp).toLocaleString('fa-IR')}"`;
+    }).join('\n');
+    const csv = `پیام,نوع,زمان\n${csvContent}`;
+    const blob = new Blob([new TextEncoder().encode(csv)], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'activities.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showNotification('فعالیت‌ها با موفقیت صادر شدند', 'success');
+}
+
+showNotification(message, type = 'info') {
+    const container = document.getElementById('notificationContainer');
+    if (!container) return;
+    const notification = document.createElement('div');
+    notification.className = `p-4 rounded-lg shadow-lg notification-slide max-w-sm ${type === 'success' ? 'bg-green-500/80 text-white' : type === 'error' ? 'bg-red-500/80 text-white' : 'bg-blue-500/80 text-white'}`;
+    notification.innerHTML = `
+        <div class="flex items-center space-x-3 space-x-reverse">
+            <i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i>
+            <span>${message}</span>
+        </div>
+    `;
+    container.appendChild(notification);
+    setTimeout(() => {
+        notification.classList.add('opacity-0');
+        setTimeout(() => notification.remove(), 300);
+    }, 3000);
+}
+
+showLoading(show) {
+    const overlay = document.getElementById('loadingOverlay');
+    if (overlay) {
+        overlay.classList.toggle('hidden', !show);
+    }
+}
+}
+
+function selectRole(role) {
+    if (!['greenhouse', 'sorting', 'driver'].includes(role)) {
+        console.error('نقش نامعتبر:', role);
+        return;
+    }
+    const dataManager = new LogisticsDataManager();
+    const ui = new LogisticsUI(dataManager);
+    ui.initializeAuthScreen(role);
+}
+
+function goBack() {
+    localStorage.removeItem('loggedInUser');
+    window.location.reload();
+}
+
+const dataManager = new LogisticsDataManager();
+const ui = new LogisticsUI(dataManager);
+</script>
+</body>
+</html>
